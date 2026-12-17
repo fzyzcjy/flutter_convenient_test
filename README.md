@@ -220,25 +220,30 @@ See the schema at [`convenient_test.proto`](packages/convenient_test_common_dart
 
 #### Export a saved run as Cucumber Messages
 
-Use the headless manager to convert a saved report to
-[Cucumber Messages](https://github.com/cucumber/messages) (NDJSON).
-This command runs offline and does not start a worker.
+Export [Cucumber Messages](https://github.com/cucumber/messages) offline.
+Each scenario shows the final attempt, with before and after screenshots on the
+same step. Without a runner result, the outcome is `UNKNOWN` unless a failure
+was logged. An `UNKNOWN` scenario prevents the run from being marked successful.
 
 ```sh
-convenient_test_manager_dart export-cucumber /path/to/report.bin messages.ndjson
+convenient_test_manager_dart export-cucumber report.bin messages.ndjson
 ```
 
-To run from source in `packages/convenient_test_manager_dart`, use
-`dart run convenient_test_manager_dart export-cucumber report.bin messages.ndjson`.
+From source, prefix the command with `dart run` in `packages/convenient_test_manager_dart`.
 
-Use the [Cucumber HTML Formatter](https://github.com/cucumber/html-formatter)
-to turn `messages.ndjson` into a standalone HTML report. Each scenario shows
-the final recorded attempt of one test. Screenshots stay with their action:
-for example, `VISIT /checkout` includes both `before.png` and `after.png`.
+To generate a standalone `report.html` with the
+[Cucumber HTML Formatter](https://github.com/cucumber/html-formatter) and Node.js:
 
-The exporter uses the runner's recorded result when available. Widget reports
-can contain only logs and screenshots. Without a runner result, a recorded
-failure is marked `FAILED`; otherwise the outcome is `UNKNOWN`.
+```sh
+npm install @cucumber/message-streams @cucumber/html-formatter
+node --input-type=module -e "
+import { createReadStream, createWriteStream } from 'node:fs'
+import { pipeline } from 'node:stream/promises'
+import { NdjsonToMessageStream } from '@cucumber/message-streams'
+import { CucumberHtmlStream } from '@cucumber/html-formatter'
+await pipeline(createReadStream('messages.ndjson'), new NdjsonToMessageStream(),
+  new CucumberHtmlStream(), createWriteStream('report.html'))"
+```
 
 ### Run single test/group
 
