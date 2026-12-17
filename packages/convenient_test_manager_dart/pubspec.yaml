@@ -10,6 +10,7 @@ dependencies:
   args: ^2.7.0
   collection: '>=1.19.0 <1.20.0'
   convenient_test_common_dart: '>=1.6.0 <1.7.0'
+  cucumber_messages: ^34.2.1
   fixnum: ^1.1.1
   freezed_annotation: ^3.1.0
   get_it: '>=9.0.0 <10.0.0'
