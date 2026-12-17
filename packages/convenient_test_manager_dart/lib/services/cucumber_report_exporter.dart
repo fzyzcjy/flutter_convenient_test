@@ -109,8 +109,27 @@ typedef _Step = ({
   int? time,
   List<Snapshot> images,
   Set<String> errors,
+  List<String> diagnostics,
   cm.TestStepResultStatus status,
 });
+
+// Flutter wraps the original TestFailure and reflows its text. The assertion
+// log can also include finder diagnostics after the original message.
+bool _reportsAssertion(String error, String assertion) {
+  const header = 'The following TestFailure was thrown running a test:';
+  final start = error.indexOf(header);
+  if (start < 0) return false;
+  final body = error
+      .substring(start + header.length)
+      .split('When the exception was thrown, this was the stack:')
+      .first;
+  String normalize(String text) => text.trim().replaceAll(RegExp(r'\s+'), ' ');
+  final message = normalize(body);
+  final original = normalize(assertion.split(RegExp(r'\nExtra [Ii]nfo')).first);
+  // _expectWithRetry interpolates a nullable extraError before the failure.
+  return message.isNotEmpty &&
+      (original == message || original == 'null$message');
+}
 
 List<_Step> _stepsFor(RecordedTest test) {
   final status = switch (test.outcome) {
@@ -121,6 +140,7 @@ List<_Step> _stepsFor(RecordedTest test) {
   };
   final failed = status == cm.TestStepResultStatus.failed;
   final steps = <_Step>[];
+  LogSubEntry? previous;
   for (final log in test.logs) {
     final entry = log.entry;
     if (log.images.isEmpty &&
@@ -129,12 +149,21 @@ List<_Step> _stepsFor(RecordedTest test) {
             entry.type == LogSubEntryType.TEST_END)) {
       continue;
     }
+    if (entry.title == 'ERROR' &&
+        log.images.isEmpty &&
+        previous?.type == LogSubEntryType.ASSERT_FAIL &&
+        _reportsAssertion(entry.error, previous!.error)) {
+      steps.last.diagnostics.addAll(log.errors);
+      continue;
+    }
+    previous = entry;
     final text = '${entry.title} ${entry.message}'.trim();
     steps.add((
       text: text.isEmpty ? 'Log entry' : text,
       time: log.time,
       images: log.images,
       errors: log.errors,
+      diagnostics: [],
       status: failed && log.errors.isEmpty
           ? cm.TestStepResultStatus.passed
           : status,
@@ -150,6 +179,7 @@ List<_Step> _stepsFor(RecordedTest test) {
       time: test.end,
       images: const [],
       errors: failed ? test.errors : const <String>{},
+      diagnostics: const [],
       status: status,
     ));
   }
@@ -228,6 +258,7 @@ Iterable<cm.Envelope> _testMessages(
     final failed = step.status == cm.TestStepResultStatus.failed;
     // Console output belongs to the test, not a separate action.
     final details = [
+      ...step.diagnostics,
       if (!failed) ...step.errors,
       if (index == steps.length - 1) ...[
         ...test.messages,

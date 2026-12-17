@@ -26,6 +26,31 @@ void main() {
         .nonNulls
         .where((a) => a.mediaType == 'image/png');
     expect(images, hasLength(96));
+    final failures = messages
+        .map((e) => e.testStepFinished)
+        .nonNulls
+        .where(
+          (step) =>
+              step.testStepResult.status == cm.TestStepResultStatus.failed,
+        );
+    // Four golden assertions are also reported as wrapped Flutter exceptions.
+    expect(failures, hasLength(5));
+    final golden = failures.firstWhere(
+      (step) => step.testStepResult.message!.contains('sample_golden.png'),
+    );
+    expect(
+      messages
+          .map((e) => e.attachment)
+          .nonNulls
+          .where(
+            (a) =>
+                a.testStepId == golden.testStepId &&
+                a.mediaType == 'text/plain',
+          )
+          .single
+          .body,
+      contains('The following TestFailure was thrown'),
+    );
     expect(
       scenarios.expand((s) => s.steps).map((s) => s.text),
       isNot(contains('Test result')),
@@ -130,6 +155,24 @@ void main() {
     ]);
     expect(results.last.message, 'Order not found');
     expect(messages.last.testRunFinished!.success, isFalse);
+  });
+
+  test('keeps a different Flutter failure after an assertion', () {
+    final messages = _export([
+      _log(
+        1,
+        'ASSERT',
+        type: LogSubEntryType.ASSERT_FAIL,
+        error: 'Expected: 1',
+      ),
+      _log(
+        2,
+        'ERROR',
+        error:
+            'The following TestFailure was thrown running a test:\nExpected: 10',
+      ),
+    ]);
+    expect(messages.map((e) => e.testStepFinished).nonNulls, hasLength(2));
   });
 
   test('attaches console output without repeating a logged failure', () {
