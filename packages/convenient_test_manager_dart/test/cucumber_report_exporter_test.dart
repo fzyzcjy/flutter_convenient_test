@@ -244,6 +244,53 @@ void main() {
     },
   );
 
+  test('a later isolated run cannot erase a failed teardown', () {
+    const hook = '(tearDownAll)';
+    final messages = _export([
+      ReportItem(
+        suiteInfoProto: SuiteInfoProto(
+          tests: [
+            TestInfoProto(name: 'A'),
+            TestInfoProto(name: 'B'),
+          ],
+        ),
+      ),
+      _complete('A', 'success'),
+      _state(hook, 'running', 'success'),
+      _complete(hook, 'error'),
+      ReportItem(
+        runnerError: RunnerError(testName: hook, error: 'cleanup failed'),
+      ),
+      ReportItem(tearDownAll: TearDownAll()),
+      ReportItem(setUpAll: SetUpAll()),
+      _complete('B', 'success'),
+      _state(hook, 'running', 'success'),
+      _complete(hook, 'success'),
+    ]);
+    expect(messages.map((e) => e.pickle?.name).nonNulls, ['A', hook, 'B']);
+    expect(
+      messages.map((e) => e.testStepFinished?.testStepResult.message).nonNulls,
+      ['cleanup failed'],
+    );
+    expect(messages.last.testRunFinished!.success, isFalse);
+  });
+
+  test('a retry after a dynamic skip starts with clean logs', () {
+    final messages = _export([
+      _state('Checkout', 'running', 'success'),
+      _log(1, 'FIRST'),
+      _snapshot(1, 'before', [1]),
+      _state('Checkout', 'pending', 'skipped'),
+      _state('Checkout', 'running', 'success'),
+      _log(2, 'SECOND'),
+      _complete('Checkout', 'success'),
+    ]);
+    final scenario = messages.map((e) => e.pickle).nonNulls.single;
+    expect(scenario.steps.map((step) => step.text), ['SECOND']);
+    expect(messages.map((e) => e.attachment).nonNulls, isEmpty);
+    expect(messages.last.testRunFinished!.success, isTrue);
+  });
+
   test('exports only the final attempt, including its own screenshots', () {
     final messages = _export([
       _state('Checkout', 'running', 'success'),

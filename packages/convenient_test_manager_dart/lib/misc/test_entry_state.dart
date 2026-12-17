@@ -24,6 +24,8 @@ extension ExtTestEntryState on TestEntryState {
 extension ExtState on State {
   bool get isComplete => status == Status.complete;
   bool get isRunning => status == Status.running;
+  bool get canRetry =>
+      isComplete || (status == Status.pending && result == Result.skipped);
 
   SimplifiedStateEnum toSimplifiedStateEnum({required bool isFlaky}) {
     switch (status) {

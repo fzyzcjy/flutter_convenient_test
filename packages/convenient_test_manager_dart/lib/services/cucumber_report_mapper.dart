@@ -5,11 +5,11 @@ import 'package:convenient_test_manager_dart/misc/test_entry_state.dart';
 
 /// Reconstructs the last recorded attempt of each test in first-seen order.
 List<RecordedTest> collectRecordedTests(ReportCollection report) {
-  final tests = <String, RecordedTest>{};
+  final attempts = <String, List<RecordedTest>>{};
   final declared = <String>{};
   final images = <int, Map<String, Snapshot>>{};
-  RecordedTest testFor(String name) =>
-      tests.putIfAbsent(name, () => RecordedTest._(name));
+  List<RecordedTest> attemptsFor(String name) =>
+      attempts[name] ??= [RecordedTest._(name)];
 
   for (final item in report.items) {
     switch (item.whichSubType()) {
@@ -17,49 +17,53 @@ List<RecordedTest> collectRecordedTests(ReportCollection report) {
         declared.addAll(item.suiteInfoProto.tests.map((test) => test.name));
       case ReportItem_SubType.logEntry:
         final log = item.logEntry;
-        var test = testFor(log.testName);
+        final runs = attemptsFor(log.testName);
         // Widget reports without runner states only have START markers.
-        if (test._startsRetry(log)) {
-          test = tests[log.testName] = RecordedTest._(log.testName);
+        if (runs.last._startsRetry(log)) {
+          runs.add(RecordedTest._(log.testName));
         }
-        test._addLog(log);
+        runs.last._addLog(log);
       case ReportItem_SubType.snapshot:
         final image = item.snapshot;
         (images[image.logEntryId.toInt()] ??= {})[image.name] = image;
       case ReportItem_SubType.runnerStateChange:
         final change = item.runnerStateChange;
-        var test = testFor(change.testName);
+        final runs = attemptsFor(change.testName);
+        final previous = runs.last._state;
         final state = change.state.tryToState();
-        if (test._state?.isComplete == true && state?.isRunning == true) {
-          test = tests[change.testName] = RecordedTest._(change.testName);
+        // A dynamic skip can go straight from pending/skipped to running.
+        if (previous?.canRetry == true && state?.isRunning == true) {
+          runs.add(RecordedTest._(change.testName));
         }
-        test._state = state;
+        runs.last._state = state;
       case ReportItem_SubType.runnerError:
         final error = item.runnerError;
         final details = '${error.error}\n${error.stackTrace}'.trim();
-        testFor(error.testName).errors.add(details);
+        attemptsFor(error.testName).last.errors.add(details);
       case ReportItem_SubType.runnerMessage:
         final message = item.runnerMessage;
-        testFor(message.testName).messages.add(message.message);
+        attemptsFor(message.testName).last.messages.add(message.message);
       default:
         break;
     }
   }
 
-  // Ignore successful runner hooks, but surface setup and teardown failures.
-  if (declared.isNotEmpty) {
-    tests.removeWhere(
-      (name, test) => !declared.contains(name) && test.passedOrSkipped,
-    );
-  }
-  for (final test in tests.values) {
+  // Repeated hooks belong to separate isolated runs, not test retries.
+  final tests = [
+    for (final entry in attempts.entries)
+      if (declared.isEmpty || declared.contains(entry.key))
+        entry.value.last
+      else
+        ...entry.value.where((hook) => !hook.passedOrSkipped),
+  ];
+  for (final test in tests) {
     for (final log in test._logs.entries) {
       log.value.images = images[log.key]?.values ?? const [];
       // The runner also emits a log entry for each exception.
       test.errors.removeAll(log.value.errors);
     }
   }
-  return tests.values.toList();
+  return tests;
 }
 
 class RecordedTest {
