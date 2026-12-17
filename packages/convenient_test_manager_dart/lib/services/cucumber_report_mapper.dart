@@ -119,7 +119,12 @@ class RecordedTest {
     return null;
   }
 
-  bool get passedOrSkipped => _state?.shouldBeDone ?? false;
+  bool get passedOrSkipped => switch (outcome) {
+    SimplifiedStateEnum.completeSuccess ||
+    SimplifiedStateEnum.completeSuccessButFlaky ||
+    SimplifiedStateEnum.completeSkipped => true,
+    _ => false,
+  };
 }
 
 class RecordedLog {

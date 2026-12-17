@@ -1,18 +1,18 @@
+import 'package:collection/collection.dart';
 import 'package:convenient_test_common_dart/convenient_test_common_dart.dart';
 import 'package:test_api/src/backend/state.dart'; // ignore: implementation_imports
 
 extension ExtTestEntryState on TestEntryState {
-  static final _statuses = Status.values.asNameMap();
-  static final _results = Result.values.asNameMap();
-
-  State toState() =>
-      tryToState() ??
-      (throw ArgumentError('Invalid test state: $status/$result'));
+  State toState() => State(Status.parse(status), Result.parse(result));
 
   // Saved reports may contain unfamiliar status or result names.
   State? tryToState() {
-    final parsedStatus = _statuses[status];
-    final parsedResult = _results[result];
+    final parsedStatus = Status.values.firstWhereOrNull(
+      (s) => s.name == status,
+    );
+    final parsedResult = Result.values.firstWhereOrNull(
+      (r) => r.name == result,
+    );
     if (parsedStatus == null || parsedResult == null) return null;
     return State(parsedStatus, parsedResult);
   }

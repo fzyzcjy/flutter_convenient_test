@@ -158,6 +158,29 @@ void main() {
     expect(messages.last.testRunFinished!.success, isFalse);
   });
 
+  test('groups a reflowed legacy assertion without relying on Flutter wording', () {
+    final messages = _export([
+      _log(
+        1,
+        'ASSERT',
+        type: LogSubEntryType.ASSERT_FAIL,
+        error:
+            'nullExpected: one widget\n\nFound none\nExtra info for matched elements: ...',
+      ),
+      _log(
+        2,
+        'ERROR',
+        error:
+            'TestFailure:\r\nExpected: one\r\nwidget\r\n\r\nFound none\r\n\r\nStack trace:\r\n#0 fail',
+      ),
+    ]);
+    expect(messages.map((e) => e.testStepFinished).nonNulls, hasLength(1));
+    expect(
+      messages.map((e) => e.attachment?.body).nonNulls.single,
+      contains('Stack trace'),
+    );
+  });
+
   test('keeps a different Flutter failure after an assertion', () {
     final messages = _export([
       _log(
@@ -350,6 +373,18 @@ void main() {
       messages.map((e) => e.testStepFinished?.testStepResult.status).nonNulls,
       [cm.TestStepResultStatus.unknown],
     );
+  });
+
+  test('unrecognized runner states do not turn into successes', () {
+    final messages = _export([
+      _state('Checkout', 'unrecognized', 'success'),
+      _complete('Login', 'unrecognized'),
+    ]);
+    expect(
+      messages.map((e) => e.testStepFinished?.testStepResult.status).nonNulls,
+      [cm.TestStepResultStatus.unknown, cm.TestStepResultStatus.unknown],
+    );
+    expect(messages.last.testRunFinished!.success, isFalse);
   });
 
   test('preserves runner errors and does not infer success from logs', () {

@@ -126,20 +126,19 @@ typedef _Step = ({
   cm.TestStepResultStatus status,
 });
 
-// Flutter wraps the original TestFailure and reflows its text. The assertion
-// log can also include finder diagnostics after the original message.
+// Compare the complete assertion, allowing Flutter to reflow it. Keep
+// unfamiliar wrappers as separate failures rather than guessing.
 bool _reportsAssertion(String error, String assertion) {
-  const header = 'The following TestFailure was thrown running a test:';
-  final start = error.indexOf(header);
-  if (start < 0) return false;
-  final body = error
-      .substring(start + header.length)
-      .split('When the exception was thrown, this was the stack:')
-      .first;
+  if (error.isEmpty) return false;
+  if (error == assertion) return true;
+  final header = RegExp(r'\bTestFailure[^\n]*:\r?\n').firstMatch(error);
+  if (header == null) return false;
   String normalize(String text) => text.trim().replaceAll(RegExp(r'\s+'), ' ');
-  final message = normalize(body);
+  final body = error.substring(header.end);
+  final stack = RegExp(r'\r?\n\r?\n[^\n]*:\r?\n#\d+').firstMatch(body);
+  final message = normalize(body.substring(0, stack?.start));
   final original = normalize(assertion.split(RegExp(r'\nExtra [Ii]nfo')).first);
-  // _expectWithRetry interpolates a nullable extraError before the failure.
+  // Older workers prefixed the assertion with a nullable extraError.
   return message.isNotEmpty &&
       (original == message || original == 'null$message');
 }
