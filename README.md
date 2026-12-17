@@ -218,6 +218,29 @@ Use `--report-save-path /some/path` (or `--dart-define "CONVENIENT_MANAGER_REPOR
 The reports are exported using [protobuf](https://protobuf.dev/).
 See the schema at [`convenient_test.proto`](packages/convenient_test_common_dart/proto/convenient_test.proto).
 
+#### Share a saved run as HTML
+
+Export a saved Convenient Test report to [Cucumber Messages](https://github.com/cucumber/messages)
+as newline-delimited JSON (NDJSON). Run this from `packages/convenient_test_manager_dart`
+after `dart pub get`:
+
+```sh
+dart run convenient_test_manager_dart:export_cucumber <saved-report> <messages.ndjson>
+```
+
+Each recorded test becomes a scenario, and its log entries become steps. Screenshots
+are embedded under the action that captured them, so `VISIT /checkout` can show
+both `before.png` and `after.png` on the same step. The export uses the final
+recorded runner state when available. Widget-test reports that only contain logs
+can show recorded errors; tests without a recorded outcome are marked unknown.
+
+Generate a standalone HTML file with the [Dart port of the Cucumber HTML Formatter](https://github.com/Fried-man/cucumber-dart/tree/main/packages/cucumber_html_formatter).
+From its package directory, run:
+
+```sh
+dart run example/cucumber_html_formatter_example.dart <messages.ndjson> <report.html>
+```
+
 ### Run single test/group
 
 Tap "Run" icon button after each test or group to re-run *only* that test/group, without running anything else. All within seconds - no need to recompile like what the original test package did.
