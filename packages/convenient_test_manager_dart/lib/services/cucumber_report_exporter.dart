@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:collection/collection.dart';
 import 'package:convenient_test_common_dart/convenient_test_common_dart.dart';
 import 'package:convenient_test_manager_dart/misc/saved_report.dart';
+import 'package:convenient_test_manager_dart/misc/test_entry_state.dart';
 import 'package:convenient_test_manager_dart/services/cucumber_report_mapper.dart';
 import 'package:cucumber_messages/cucumber_messages.dart' as cm;
 
@@ -134,10 +135,13 @@ bool _reportsAssertion(String error, String assertion) {
 
 List<_Step> _stepsFor(RecordedTest test) {
   final status = switch (test.outcome) {
-    RecordedOutcome.passed => cm.TestStepResultStatus.passed,
-    RecordedOutcome.skipped => cm.TestStepResultStatus.skipped,
-    RecordedOutcome.failed => cm.TestStepResultStatus.failed,
-    RecordedOutcome.unknown => cm.TestStepResultStatus.unknown,
+    SimplifiedStateEnum.completeSuccess ||
+    SimplifiedStateEnum.completeSuccessButFlaky =>
+      cm.TestStepResultStatus.passed,
+    SimplifiedStateEnum.completeSkipped => cm.TestStepResultStatus.skipped,
+    SimplifiedStateEnum.completeFailureOrError =>
+      cm.TestStepResultStatus.failed,
+    _ => cm.TestStepResultStatus.unknown,
   };
   final failed = status == cm.TestStepResultStatus.failed;
   final steps = <_Step>[];

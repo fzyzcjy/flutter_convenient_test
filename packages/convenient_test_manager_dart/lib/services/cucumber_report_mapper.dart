@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:convenient_test_common_dart/convenient_test_common_dart.dart';
+import 'package:convenient_test_manager_dart/misc/test_entry_state.dart';
 
 /// Reconstructs the last recorded attempt of each test in first-seen order.
 List<RecordedTest> collectRecordedTests(ReportCollection report) {
@@ -28,11 +29,11 @@ List<RecordedTest> collectRecordedTests(ReportCollection report) {
       case ReportItem_SubType.runnerStateChange:
         final change = item.runnerStateChange;
         var test = testFor(change.testName);
-        if (test._state?.status == 'complete' &&
-            change.state.status == 'running') {
+        final state = change.state.tryToState();
+        if (test._state?.isComplete == true && state?.isRunning == true) {
           test = tests[change.testName] = RecordedTest._(change.testName);
         }
-        test._state = change.state;
+        test._state = state;
       case ReportItem_SubType.runnerError:
         final error = item.runnerError;
         final details = '${error.error}\n${error.stackTrace}'.trim();
@@ -61,8 +62,6 @@ List<RecordedTest> collectRecordedTests(ReportCollection report) {
   return tests.values.toList();
 }
 
-enum RecordedOutcome { passed, skipped, failed, unknown }
-
 class RecordedTest {
   RecordedTest._(this.name);
 
@@ -70,7 +69,7 @@ class RecordedTest {
   final _logs = <int, RecordedLog>{};
   final errors = <String>{};
   final messages = <String>[];
-  TestEntryState? _state;
+  TestApiState? _state;
   bool _hasStart = false;
   int? start;
   int? end;
@@ -103,17 +102,20 @@ class RecordedTest {
 
   // A completed runner result is authoritative. Logs alone can show failure,
   // but a clean log does not prove that a test finished successfully.
-  RecordedOutcome get outcome => switch ((_state?.status, _state?.result)) {
-    ('complete', 'success') => RecordedOutcome.passed,
-    ('complete', 'skipped') => RecordedOutcome.skipped,
-    (_, 'failure' || 'error') => RecordedOutcome.failed,
-    _ when errors.isNotEmpty || logs.any((log) => log.errors.isNotEmpty) =>
-      RecordedOutcome.failed,
-    _ => RecordedOutcome.unknown,
-  };
+  SimplifiedStateEnum? get outcome {
+    final state = _state;
+    if (state != null && state.isComplete) {
+      return state.toSimplifiedStateEnum(isFlaky: false);
+    }
+    if (state?.result.isFailing == true ||
+        errors.isNotEmpty ||
+        logs.any((log) => log.errors.isNotEmpty)) {
+      return SimplifiedStateEnum.completeFailureOrError;
+    }
+    return null;
+  }
 
-  bool get passedOrSkipped =>
-      outcome == RecordedOutcome.passed || outcome == RecordedOutcome.skipped;
+  bool get passedOrSkipped => _state?.shouldBeDone ?? false;
 }
 
 class RecordedLog {
