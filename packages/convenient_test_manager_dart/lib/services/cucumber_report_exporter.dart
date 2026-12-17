@@ -54,11 +54,14 @@ Iterable<cm.Envelope> exportCucumberReport(
   final uri = '${Uri.encodeComponent(reportName)}.feature';
   final start = tests.map((test) => test.start).nonNulls.minOrNull ?? 0;
   final end = tests.map((test) => test.end).nonNulls.maxOrNull ?? start;
-  final steps = tests.map(_stepsFor).toList();
+  final scenarios = <_Scenario>[];
   var line = 1;
-  final scenarios = [
-    for (final (index, test) in tests.indexed)
-      cm.Scenario(
+  for (final (index, test) in tests.indexed) {
+    final steps = _stepsFor(test);
+    scenarios.add((
+      test: test,
+      steps: steps,
+      scenario: cm.Scenario(
         id: 'scenario-$index',
         location: cm.Location(line: ++line),
         keyword: 'Scenario',
@@ -67,7 +70,7 @@ Iterable<cm.Envelope> exportCucumberReport(
         tags: const [],
         examples: const [],
         steps: [
-          for (final (stepIndex, step) in steps[index].indexed)
+          for (final (stepIndex, step) in steps.indexed)
             cm.Step(
               id: 'step-$index-$stepIndex',
               location: cm.Location(line: ++line),
@@ -76,7 +79,8 @@ Iterable<cm.Envelope> exportCucumberReport(
             ),
         ],
       ),
-  ];
+    ));
+  }
   yield cm.Envelope(testRunStarted: cm.TestRunStarted(timestamp: _time(start)));
   yield cm.Envelope(
     gherkinDocument: cm.GherkinDocument(
@@ -90,13 +94,14 @@ Iterable<cm.Envelope> exportCucumberReport(
         description: '',
         tags: const [],
         children: [
-          for (final scenario in scenarios) cm.FeatureChild(scenario: scenario),
+          for (final item in scenarios)
+            cm.FeatureChild(scenario: item.scenario),
         ],
       ),
     ),
   );
-  for (final (index, test) in tests.indexed) {
-    yield* _testMessages(test, steps[index], scenarios[index], uri, start);
+  for (final item in scenarios) {
+    yield* _testMessages(item, uri, start);
   }
   yield cm.Envelope(
     testRunFinished: cm.TestRunFinished(
@@ -105,6 +110,12 @@ Iterable<cm.Envelope> exportCucumberReport(
     ),
   );
 }
+
+typedef _Scenario = ({
+  RecordedTest test,
+  List<_Step> steps,
+  cm.Scenario scenario,
+});
 
 typedef _Step = ({
   String text,
@@ -192,12 +203,11 @@ List<_Step> _stepsFor(RecordedTest test) {
 }
 
 Iterable<cm.Envelope> _testMessages(
-  RecordedTest test,
-  List<_Step> steps,
-  cm.Scenario scenario,
+  _Scenario item,
   String uri,
   int runStart,
 ) sync* {
+  final (:test, :steps, :scenario) = item;
   // Cucumber links the scenario to its executable form (pickle), then to
   // the test case. Attachments reference the execution and test step IDs.
   final pickle = cm.Pickle(
