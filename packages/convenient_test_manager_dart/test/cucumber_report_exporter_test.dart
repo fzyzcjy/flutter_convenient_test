@@ -93,15 +93,16 @@ void main() {
     expect(result.stderr, contains('Invalid Convenient Test Protobuf report'));
   });
 
-  test('exports both screenshots on the matching visit step', () async {
+  test('exports the latest screenshot per name on each visit step', () async {
     final (input, output) = await _reportFiles();
     final items = [
       _log(1, 'VISIT'),
-      _snapshot(1, 'before', [1, 2]),
+      _snapshot(1, 'before', [0]),
       _log(2, 'VISIT', message: '/other'),
       _snapshot(2, 'after', [3]),
       _log(1, 'VISIT', message: '/checkout'),
       _snapshot(1, 'after', [4, 5]),
+      _snapshot(1, 'before', [1, 2]),
       _complete('Checkout', 'success'),
     ];
     // The report saver appends a separate Protobuf message for each batch.

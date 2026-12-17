@@ -14,7 +14,7 @@ ReportCollection decodeSavedReport(List<int> bytes) {
 List<RecordedTest> collectRecordedTests(ReportCollection report) {
   final tests = <String, RecordedTest>{};
   final declared = <String>{};
-  final images = <int, List<Snapshot>>{};
+  final images = <int, Map<String, Snapshot>>{};
   RecordedTest testFor(String name) =>
       tests.putIfAbsent(name, () => RecordedTest._(name));
 
@@ -32,7 +32,7 @@ List<RecordedTest> collectRecordedTests(ReportCollection report) {
         test._addLog(log);
       case ReportItem_SubType.snapshot:
         final image = item.snapshot;
-        (images[image.logEntryId.toInt()] ??= []).add(image);
+        (images[image.logEntryId.toInt()] ??= {})[image.name] = image;
       case ReportItem_SubType.runnerStateChange:
         final change = item.runnerStateChange;
         var test = testFor(change.testName);
@@ -61,7 +61,7 @@ List<RecordedTest> collectRecordedTests(ReportCollection report) {
   }
   for (final test in tests.values) {
     for (final log in test._logs.entries) {
-      log.value.images = images[log.key] ?? const [];
+      log.value.images = images[log.key]?.values ?? const [];
       // The runner also emits a log entry for each exception.
       test.errors.removeAll(log.value.errors);
     }
@@ -130,5 +130,5 @@ class RecordedLog {
   late LogSubEntry entry;
   int? time;
   final errors = <String>{};
-  List<Snapshot> images = const [];
+  Iterable<Snapshot> images = const [];
 }

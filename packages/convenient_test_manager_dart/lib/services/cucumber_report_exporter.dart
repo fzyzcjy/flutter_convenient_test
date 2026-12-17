@@ -107,7 +107,7 @@ Iterable<cm.Envelope> exportCucumberReport(
 typedef _Step = ({
   String text,
   int? time,
-  List<Snapshot> images,
+  Iterable<Snapshot> images,
   Set<String> errors,
   List<String> diagnostics,
   cm.TestStepResultStatus status,
