@@ -220,13 +220,16 @@ See the schema at [`convenient_test.proto`](packages/convenient_test_common_dart
 
 #### Export a saved run as Cucumber Messages
 
-From `packages/convenient_test_manager_dart`, convert a saved report to
-[Cucumber Messages](https://github.com/cucumber/messages) (NDJSON):
+Use the headless manager to convert a saved report to
+[Cucumber Messages](https://github.com/cucumber/messages) (NDJSON).
+This command runs offline and does not start a worker.
 
 ```sh
-dart pub get
-dart run bin/export_cucumber.dart /path/to/report.bin messages.ndjson
+convenient_test_manager_dart export-cucumber /path/to/report.bin messages.ndjson
 ```
+
+To run from source in `packages/convenient_test_manager_dart`, use
+`dart run convenient_test_manager_dart export-cucumber report.bin messages.ndjson`.
 
 Use the [Cucumber HTML Formatter](https://github.com/cucumber/html-formatter)
 to turn `messages.ndjson` into a standalone HTML report. Each test is a scenario,

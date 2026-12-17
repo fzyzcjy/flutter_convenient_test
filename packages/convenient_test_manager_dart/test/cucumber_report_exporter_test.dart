@@ -7,7 +7,7 @@ import 'package:cucumber_messages/cucumber_messages.dart' as cm;
 import 'package:fixnum/fixnum.dart';
 import 'package:test/test.dart';
 
-import '../bin/export_cucumber.dart' as cli;
+import '../bin/convenient_test_manager_dart.dart' as cli;
 
 void main() {
   test('exports both screenshots on the matching visit step', () async {
@@ -29,7 +29,7 @@ void main() {
       for (final item in items)
         ...ReportCollection(items: [item]).writeToBuffer(),
     ]);
-    await cli.main([input.path, output.path]);
+    await cli.main(['export-cucumber', input.path, output.path]);
     final messages = (await output.readAsLines())
         .map(cm.parseEnvelopeJson)
         .toList();

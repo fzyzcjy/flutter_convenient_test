@@ -1,9 +1,40 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:collection/collection.dart';
 import 'package:convenient_test_common_dart/convenient_test_common_dart.dart';
+import 'package:convenient_test_manager_dart/services/misc_dart_service.dart';
 import 'package:cucumber_messages/cucumber_messages.dart' as cm;
+
+/// Writes a saved Protobuf report to [output] as UTF-8 Cucumber NDJSON.
+Future<void> exportCucumberReportFile(File input, File output) async {
+  if (await output.exists() &&
+      await FileSystemEntity.identical(
+        await input.resolveSymbolicLinks(),
+        await output.resolveSymbolicLinks(),
+      )) {
+    throw const FormatException(
+      'The input and output must be different files.',
+    );
+  }
+
+  final messages = exportCucumberReport(
+    decodeSavedReport(await input.readAsBytes()),
+    reportName: input.uri.pathSegments.last,
+  );
+  // Only replace an existing export once the entire report was written.
+  await output.parent.create(recursive: true);
+  final temp = await output.parent.createTemp('.cucumber-export-');
+  try {
+    final staged = File('${temp.path}/messages.ndjson');
+    final lines = cm.encodeNdjsonEnvelopes(Stream.fromIterable(messages));
+    await lines.transform(utf8.encoder).pipe(staged.openWrite());
+    await staged.rename(output.path);
+  } finally {
+    await temp.delete(recursive: true);
+  }
+}
 
 /// Converts a saved [report] to Cucumber Messages, one scenario per test.
 ///
