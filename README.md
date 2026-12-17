@@ -241,6 +241,22 @@ From its package directory, run:
 dart run example/cucumber_html_formatter_example.dart <messages.ndjson> <report.html>
 ```
 
+The HTML formatter displays the screenshots captured in the saved run. Flutter
+widget tests use the Ahem font by default, which draws text as blocks. Load a
+real font with `FontLoader` and select it in your test app's theme when you need
+readable text in widget-test screenshots.
+
+To reproduce the checkout report locally, run the following from
+`packages/convenient_test/example` (POSIX shell). The example loads a real font
+and deliberately fails after visiting `/checkout`. Export the `.bin` file saved
+in `build/report-demo/ConvenientTestWidgetTest` using the commands above.
+
+```sh
+mkdir -p build/report-demo
+CONVENIENT_TEST_WIDGET_TEST_REPORT_SAVER_DIRECTORY="$PWD/build/report-demo" \
+  flutter test tool/report_export_smoke_test.dart
+```
+
 ### Run single test/group
 
 Tap "Run" icon button after each test or group to re-run *only* that test/group, without running anything else. All within seconds - no need to recompile like what the original test package did.
