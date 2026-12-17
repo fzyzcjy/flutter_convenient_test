@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:convenient_test_common_dart/convenient_test_common_dart.dart';
+import 'package:convenient_test_manager_dart/misc/saved_report.dart';
 import 'package:convenient_test_manager_dart/services/cucumber_report_exporter.dart';
 import 'package:cucumber_messages/cucumber_messages.dart' as cm;
 import 'package:fixnum/fixnum.dart';
@@ -10,11 +11,65 @@ import 'package:test/test.dart';
 import '../bin/convenient_test_manager_dart.dart' as cli;
 
 void main() {
+  test('exports the final attempts from the saved manager fixture', () async {
+    final file = File('../convenient_test_manager/test/report.bin');
+    final report = decodeSavedReport(await file.readAsBytes());
+    final messages = exportCucumberReport(
+      report,
+      reportName: 'report.bin',
+    ).toList();
+    final scenarios = messages.map((e) => e.pickle).nonNulls;
+    expect(scenarios, hasLength(14));
+    // 21 of the fixture's 117 screenshots belong to earlier attempts.
+    final images = messages
+        .map((e) => e.attachment)
+        .nonNulls
+        .where((a) => a.mediaType == 'image/png');
+    expect(images, hasLength(96));
+    expect(
+      scenarios.expand((s) => s.steps).map((s) => s.text),
+      isNot(contains('Test result')),
+    );
+    expect(messages.last.testRunFinished!.success, isFalse);
+  });
+
+  test(
+    'refuses to overwrite the input or replace an export on failure',
+    () async {
+      final (input, output) = await _reportFiles();
+      final bytes = ReportCollection(items: [_log(1, 'VISIT')]).writeToBuffer();
+      await input.writeAsBytes(bytes);
+      await expectLater(
+        exportCucumberReportFile(input, input),
+        throwsFormatException,
+      );
+      expect(await input.readAsBytes(), bytes);
+
+      await output.writeAsString('previous export');
+      await input.writeAsBytes([]);
+      await expectLater(
+        exportCucumberReportFile(input, output),
+        throwsFormatException,
+      );
+      expect(await output.readAsString(), 'previous export');
+    },
+  );
+
+  test('CLI rejects a truncated Protobuf report', () async {
+    final (input, output) = await _reportFiles();
+    await input.writeAsBytes([0x0a, 0x05, 0x01]);
+    final result = await Process.run('dart', [
+      'bin/convenient_test_manager_dart.dart',
+      'export-cucumber',
+      input.path,
+      output.path,
+    ]);
+    expect(result.exitCode, 1);
+    expect(result.stderr, contains('Invalid Convenient Test Protobuf report'));
+  });
+
   test('exports both screenshots on the matching visit step', () async {
-    final dir = await Directory.systemTemp.createTemp('cucumber_test');
-    addTearDown(() => dir.delete(recursive: true));
-    final input = File('${dir.path}/report.bin');
-    final output = File('${dir.path}/messages.ndjson');
+    final (input, output) = await _reportFiles();
     final items = [
       _log(1, 'VISIT'),
       _snapshot(1, 'before', [1, 2]),
@@ -77,31 +132,73 @@ void main() {
     expect(messages.last.testRunFinished!.success, isFalse);
   });
 
-  test('uses final runner results and omits unexecuted tests and hooks', () {
+  test('attaches console output without repeating a logged failure', () {
     final messages = _export([
+      _log(1, 'ASSERT', error: 'Order not found'),
       ReportItem(
-        suiteInfoProto: SuiteInfoProto(
-          tests: [
-            for (final name in ['Retried', 'Skipped', 'Not run'])
-              TestInfoProto(name: name),
-          ],
+        runnerError: RunnerError(
+          testName: 'Checkout',
+          error: 'Order not found',
         ),
       ),
-      _complete('Retried', 'failure'),
-      _complete('Retried', 'success'),
-      _complete('Skipped', 'skipped'),
-      _complete('(tearDownAll)', 'success'),
+      ReportItem(
+        runnerMessage: RunnerMessage(testName: 'Checkout', message: 'order 42'),
+      ),
+      _complete('Checkout', 'failure'),
     ]);
-    expect(messages.map((e) => e.pickle?.name).nonNulls, [
-      'Retried',
-      'Skipped',
-    ]);
-    expect(
-      messages.map((e) => e.testStepFinished?.testStepResult.status).nonNulls,
-      [cm.TestStepResultStatus.passed, cm.TestStepResultStatus.skipped],
-    );
-    expect(messages.last.testRunFinished!.success, isTrue);
+    final step = messages.map((e) => e.testStepFinished).nonNulls.single;
+    expect(step.testStepResult.status, cm.TestStepResultStatus.failed);
+    expect(step.testStepResult.message, 'Order not found');
+    final output = messages.map((e) => e.attachment).nonNulls.single;
+    expect(output.testStepId, step.testStepId);
+    expect(output.body, 'order 42');
   });
+
+  test('a completed runner result takes precedence over log errors', () {
+    final messages = _export([
+      _log(1, 'ASSERT', error: 'Handled error'),
+      _complete('Checkout', 'success'),
+    ]);
+    expect(messages.last.testRunFinished!.success, isTrue);
+    expect(
+      messages.map((e) => e.attachment?.body).nonNulls.single,
+      'Handled error',
+    );
+  });
+
+  test(
+    'omits unexecuted tests and successful hooks but keeps failed hooks',
+    () {
+      final messages = _export([
+        ReportItem(
+          suiteInfoProto: SuiteInfoProto(
+            tests: [
+              for (final name in ['Retried', 'Skipped', 'Not run'])
+                TestInfoProto(name: name),
+            ],
+          ),
+        ),
+        _complete('Retried', 'success'),
+        _complete('Skipped', 'skipped'),
+        _complete('(setUpAll)', 'error'),
+        _complete('(tearDownAll)', 'success'),
+      ]);
+      expect(messages.map((e) => e.pickle?.name).nonNulls, [
+        'Retried',
+        'Skipped',
+        '(setUpAll)',
+      ]);
+      expect(
+        messages.map((e) => e.testStepFinished?.testStepResult.status).nonNulls,
+        [
+          cm.TestStepResultStatus.passed,
+          cm.TestStepResultStatus.skipped,
+          cm.TestStepResultStatus.failed,
+        ],
+      );
+      expect(messages.last.testRunFinished!.success, isFalse);
+    },
+  );
 
   test('exports only the final attempt, including its own screenshots', () {
     final messages = _export([
@@ -183,6 +280,12 @@ void main() {
     expect(results.last.message, 'Sign-in failed\nlogin_test.dart:42');
     expect(messages.last.testRunFinished!.success, isFalse);
   });
+}
+
+Future<(File, File)> _reportFiles() async {
+  final dir = await Directory.systemTemp.createTemp('cucumber_test');
+  addTearDown(() => dir.delete(recursive: true));
+  return (File('${dir.path}/report.bin'), File('${dir.path}/messages.ndjson'));
 }
 
 List<cm.Envelope> _export(List<ReportItem> items) => exportCucumberReport(

@@ -232,12 +232,13 @@ To run from source in `packages/convenient_test_manager_dart`, use
 `dart run convenient_test_manager_dart export-cucumber report.bin messages.ndjson`.
 
 Use the [Cucumber HTML Formatter](https://github.com/cucumber/html-formatter)
-to turn `messages.ndjson` into a standalone HTML report. Each test is a scenario,
-with screenshots attached to the corresponding step. For example, `VISIT /checkout`
-includes both `before.png` and `after.png`. Tests without a recorded result or
-failure are marked unknown, including tests in older widget reports that did
-not capture runner outcomes. For retried tests, only the final attempt is
-exported.
+to turn `messages.ndjson` into a standalone HTML report. Each scenario shows
+the final recorded attempt of one test. Screenshots stay with their action:
+for example, `VISIT /checkout` includes both `before.png` and `after.png`.
+
+The exporter uses the runner's recorded result when available. Widget reports
+can contain only logs and screenshots. Without a runner result, a recorded
+failure is marked `FAILED`; otherwise the outcome is `UNKNOWN`.
 
 ### Run single test/group
 

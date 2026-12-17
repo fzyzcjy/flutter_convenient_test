@@ -61,7 +61,7 @@ Future<void> _exportCucumber(List<String> args) async {
   const usage =
       'Usage: convenient_test_manager_dart export-cucumber '
       '<report.bin> <messages.ndjson>';
-  if (args.length == 1 && (args.single == '--help' || args.single == '-h')) {
+  if (args case ['--help' || '-h']) {
     stdout.writeln(usage);
     return;
   }
@@ -73,16 +73,15 @@ Future<void> _exportCucumber(List<String> args) async {
 
   try {
     await exportCucumberReportFile(File(args[0]), File(args[1]));
-  } on FileSystemException catch (error) {
-    stderr.writeln('Could not export Cucumber Messages: $error');
-    exitCode = 1;
+    return;
   } on InvalidProtocolBufferException {
     stderr.writeln('Invalid Convenient Test Protobuf report: ${args[0]}');
-    exitCode = 1;
+  } on FileSystemException catch (error) {
+    stderr.writeln('Could not export Cucumber Messages: $error');
   } on FormatException catch (error) {
     stderr.writeln('Could not export Cucumber Messages: ${error.message}');
-    exitCode = 1;
   }
+  exitCode = 1;
 }
 
 Future<void> _awaitWorkerAvailable() async {

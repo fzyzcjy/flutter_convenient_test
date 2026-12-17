@@ -4,7 +4,7 @@ import 'dart:math';
 
 import 'package:collection/collection.dart';
 import 'package:convenient_test_common_dart/convenient_test_common_dart.dart';
-import 'package:convenient_test_manager_dart/services/misc_dart_service.dart';
+import 'package:convenient_test_manager_dart/misc/saved_report.dart';
 import 'package:cucumber_messages/cucumber_messages.dart' as cm;
 
 /// Writes a saved Protobuf report to [output] as UTF-8 Cucumber NDJSON.
@@ -44,7 +44,7 @@ Iterable<cm.Envelope> exportCucumberReport(
   ReportCollection report, {
   required String reportName,
 }) sync* {
-  final tests = _collectTests(report);
+  final tests = collectRecordedTests(report);
   if (tests.isEmpty) {
     throw const FormatException('No recorded tests in the saved report.');
   }
@@ -52,6 +52,7 @@ Iterable<cm.Envelope> exportCucumberReport(
   final uri = '${Uri.encodeComponent(reportName)}.feature';
   final start = tests.map((test) => test.start).nonNulls.minOrNull ?? 0;
   final end = tests.map((test) => test.end).nonNulls.maxOrNull ?? start;
+  final steps = tests.map(_stepsFor).toList();
   var line = 1;
   final scenarios = [
     for (final (index, test) in tests.indexed)
@@ -64,7 +65,7 @@ Iterable<cm.Envelope> exportCucumberReport(
         tags: const [],
         examples: const [],
         steps: [
-          for (final (stepIndex, step) in test.steps.indexed)
+          for (final (stepIndex, step) in steps[index].indexed)
             cm.Step(
               id: 'step-$index-$stepIndex',
               location: cm.Location(line: ++line),
@@ -93,7 +94,7 @@ Iterable<cm.Envelope> exportCucumberReport(
     ),
   );
   for (final (index, test) in tests.indexed) {
-    yield* _testMessages(test, scenarios[index], uri, start);
+    yield* _testMessages(test, steps[index], scenarios[index], uri, start);
   }
   yield cm.Envelope(
     testRunFinished: cm.TestRunFinished(
@@ -103,176 +104,61 @@ Iterable<cm.Envelope> exportCucumberReport(
   );
 }
 
-List<_RecordedTest> _collectTests(ReportCollection report) {
-  final tests = <String, _RecordedTest>{};
-  final testNames = <String>{};
-  final snapshots = <int, List<Snapshot>>{};
-  _RecordedTest testFor(String name) =>
-      tests.putIfAbsent(name, () => _RecordedTest(name));
+typedef _Step = ({
+  String text,
+  int? time,
+  List<Snapshot> images,
+  Set<String> errors,
+  cm.TestStepResultStatus status,
+});
 
-  for (final item in report.items) {
-    switch (item.whichSubType()) {
-      case ReportItem_SubType.suiteInfoProto:
-        testNames.addAll(item.suiteInfoProto.tests.map((test) => test.name));
-      case ReportItem_SubType.logEntry:
-        final log = item.logEntry;
-        var test = testFor(log.testName);
-        // Older widget reports have no runner states. A new start log is
-        // their only record of a retry.
-        if (test.state == null && test.startsAnotherAttempt(log)) {
-          test = tests[log.testName] = _RecordedTest(log.testName);
-        }
-        test.addLog(log);
-      case ReportItem_SubType.snapshot:
-        final image = item.snapshot;
-        snapshots.putIfAbsent(image.logEntryId.toInt(), () => []).add(image);
-      case ReportItem_SubType.runnerStateChange:
-        final change = item.runnerStateChange;
-        var test = testFor(change.testName);
-        if (test.state?.status == 'complete' &&
-            change.state.status == 'running') {
-          test = tests[change.testName] = _RecordedTest(change.testName);
-        }
-        test.state = change.state;
-      case ReportItem_SubType.runnerError:
-        final error = item.runnerError;
-        final test = testFor(error.testName);
-        test.result.errors.add('${error.error}\n${error.stackTrace}'.trim());
-      case ReportItem_SubType.runnerMessage:
-        final message = item.runnerMessage;
-        testFor(message.testName).result.messages.add(message.message);
-      default:
-        break;
-    }
-  }
-
-  for (final test in tests.values) {
-    test.buildSteps(snapshots);
-  }
-  // Ignore successful runner hooks, but surface setup and teardown failures.
-  if (testNames.isNotEmpty) {
-    tests.removeWhere(
-      (name, test) => !testNames.contains(name) && test.passedOrSkipped,
-    );
-  }
-  return tests.values.toList();
-}
-
-class _RecordedTest {
-  _RecordedTest(this.name);
-
-  final String name;
-  final logs = <int, _Step>{};
-  final result = _Step();
+List<_Step> _stepsFor(RecordedTest test) {
+  final status = switch (test.outcome) {
+    RecordedOutcome.passed => cm.TestStepResultStatus.passed,
+    RecordedOutcome.skipped => cm.TestStepResultStatus.skipped,
+    RecordedOutcome.failed => cm.TestStepResultStatus.failed,
+    RecordedOutcome.unknown => cm.TestStepResultStatus.unknown,
+  };
+  final failed = status == cm.TestStepResultStatus.failed;
   final steps = <_Step>[];
-  TestEntryState? state;
-  int? start;
-  int? end;
-  bool _hasStart = false;
-
-  bool startsAnotherAttempt(LogEntry log) =>
-      _hasStart &&
-      !logs.containsKey(log.id.toInt()) &&
-      log.subEntries.any((entry) => entry.type == LogSubEntryType.TEST_START);
-
-  void addLog(LogEntry log) {
-    if (log.subEntries.isEmpty) return;
-    final step = logs.putIfAbsent(log.id.toInt(), _Step.new);
-    for (final entry in log.subEntries) {
-      // Log updates reuse the ID. The manager displays the latest sub-entry.
-      step.entry = entry;
-      if (entry.type == LogSubEntryType.TEST_START) _hasStart = true;
-      if (entry.type == LogSubEntryType.ASSERT_FAIL || entry.error.isNotEmpty) {
-        step.errors.add('${entry.error}\n${entry.stackTrace}'.trim());
-      }
-      final time = entry.time.toInt();
-      if (time <= 0) continue;
-      step.time ??= time;
-      start = min(start ?? time, time);
-      end = max(end ?? time, time);
+  for (final log in test.logs) {
+    final entry = log.entry;
+    if (log.images.isEmpty &&
+        log.errors.isEmpty &&
+        (entry.type == LogSubEntryType.TEST_START ||
+            entry.type == LogSubEntryType.TEST_END)) {
+      continue;
     }
-  }
-
-  // Older widget reports can have just log entries, with no runner state.
-  cm.TestStepResultStatus _testStatus() {
-    switch ((state?.status, state?.result)) {
-      case ('complete', 'success'):
-        return cm.TestStepResultStatus.passed;
-      case ('complete', 'skipped'):
-        return cm.TestStepResultStatus.skipped;
-      case (_, 'failure' || 'error'):
-        return cm.TestStepResultStatus.failed;
-    }
-    if (result.errors.isNotEmpty ||
-        logs.values.any((step) => step.errors.isNotEmpty)) {
-      return cm.TestStepResultStatus.failed;
-    }
-    return cm.TestStepResultStatus.unknown;
-  }
-
-  bool get passedOrSkipped =>
-      result.status == cm.TestStepResultStatus.passed ||
-      result.status == cm.TestStepResultStatus.skipped;
-
-  void buildSteps(Map<int, List<Snapshot>> snapshots) {
-    result.status = _testStatus();
-    result.time = end;
-    for (final log in logs.entries) {
-      final step = log.value;
-      step.images = snapshots[log.key] ?? const [];
-      final type = step.entry?.type;
-      if (step.images.isEmpty &&
-          step.errors.isEmpty &&
-          (type == LogSubEntryType.TEST_START ||
-              type == LogSubEntryType.TEST_END)) {
-        continue;
-      }
-      // The runner also logs its errors, so don't show them twice.
-      result.errors.removeAll(step.errors);
-      step.status =
-          result.status == cm.TestStepResultStatus.failed && step.errors.isEmpty
+    final text = '${entry.title} ${entry.message}'.trim();
+    steps.add((
+      text: text.isEmpty ? 'Log entry' : text,
+      time: log.time,
+      images: log.images,
+      errors: log.errors,
+      status: failed && log.errors.isEmpty
           ? cm.TestStepResultStatus.passed
-          : result.status;
-      steps.add(step);
-    }
-
-    // A test can fail outside a logged action, or have no actions at all.
-    if (!steps.any((step) => step.status == result.status) ||
-        result.errors.isNotEmpty ||
-        result.messages.isNotEmpty) {
-      steps.add(result);
-    }
+          : status,
+    ));
   }
-}
-
-class _Step {
-  LogSubEntry? entry;
-  int? time;
-  List<Snapshot> images = const [];
-  final errors = <String>{};
-  final messages = <String>[];
-  cm.TestStepResultStatus status = cm.TestStepResultStatus.unknown;
-
-  String get text {
-    final log = entry;
-    if (log == null) return 'Test result';
-    final text = '${log.title} ${log.message}'.trim();
-    return text.isEmpty ? 'Log entry' : text;
+  // Only synthesize a step for an empty test or a failure outside an action.
+  final missingFailure =
+      failed &&
+      (test.errors.isNotEmpty || steps.every((step) => step.errors.isEmpty));
+  if (steps.isEmpty || missingFailure) {
+    steps.add((
+      text: 'Test result',
+      time: test.end,
+      images: const [],
+      errors: failed ? test.errors : const <String>{},
+      status: status,
+    ));
   }
-
-  String? get error =>
-      status == cm.TestStepResultStatus.failed && errors.isNotEmpty
-      ? errors.join('\n')
-      : null;
-
-  String get details => [
-    ...messages,
-    if (status != cm.TestStepResultStatus.failed) ...errors,
-  ].join('\n');
+  return steps;
 }
 
 Iterable<cm.Envelope> _testMessages(
-  _RecordedTest test,
+  RecordedTest test,
+  List<_Step> steps,
   cm.Scenario scenario,
   String uri,
   int runStart,
@@ -316,7 +202,7 @@ Iterable<cm.Envelope> _testMessages(
       timestamp: _time(time),
     ),
   );
-  for (final (index, step) in test.steps.indexed) {
+  for (final (index, step) in steps.indexed) {
     final stepId = testCase.testSteps[index].id;
     time = max(time, step.time ?? time);
     final timestamp = _time(time);
@@ -339,7 +225,15 @@ Iterable<cm.Envelope> _testMessages(
         ),
       );
     }
-    final details = step.details;
+    final failed = step.status == cm.TestStepResultStatus.failed;
+    // Console output belongs to the test, not a separate action.
+    final details = [
+      if (!failed) ...step.errors,
+      if (index == steps.length - 1) ...[
+        ...test.messages,
+        if (!failed) ...test.errors,
+      ],
+    ].join('\n');
     if (details.isNotEmpty) {
       yield cm.Envelope(
         attachment: cm.Attachment(
@@ -360,7 +254,9 @@ Iterable<cm.Envelope> _testMessages(
           // The log records a timestamp, not an action duration.
           duration: const cm.Duration(seconds: 0, nanos: 0),
           status: step.status,
-          message: step.error,
+          message: failed && step.errors.isNotEmpty
+              ? step.errors.join('\n')
+              : null,
         ),
       ),
     );
