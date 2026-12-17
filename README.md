@@ -218,44 +218,21 @@ Use `--report-save-path /some/path` (or `--dart-define "CONVENIENT_MANAGER_REPOR
 The reports are exported using [protobuf](https://protobuf.dev/).
 See the schema at [`convenient_test.proto`](packages/convenient_test_common_dart/proto/convenient_test.proto).
 
-#### Share a saved run as HTML
+#### Export a saved run as Cucumber Messages
 
-Export a saved Convenient Test report to [Cucumber Messages](https://github.com/cucumber/messages)
-as newline-delimited JSON (NDJSON). Run this from `packages/convenient_test_manager_dart`
-after `dart pub get`:
-
-```sh
-dart run convenient_test_manager_dart:export_cucumber <saved-report> <messages.ndjson>
-```
-
-Each recorded test becomes a scenario, and its log entries become steps. Screenshots
-are embedded under the action that captured them, so `VISIT /checkout` can show
-both `before.png` and `after.png` on the same step. The export uses the final
-recorded runner state when available. Widget-test reports that only contain logs
-can show recorded errors; tests without a recorded outcome are marked unknown.
-
-Generate a standalone HTML file with the [Dart port of the Cucumber HTML Formatter](https://github.com/Fried-man/cucumber-dart/tree/main/packages/cucumber_html_formatter).
-From its package directory, run:
+From `packages/convenient_test_manager_dart`, convert a saved report to
+[Cucumber Messages](https://github.com/cucumber/messages) (NDJSON):
 
 ```sh
-dart run example/cucumber_html_formatter_example.dart <messages.ndjson> <report.html>
+dart pub get
+dart run bin/export_cucumber.dart /path/to/report.bin messages.ndjson
 ```
 
-The HTML formatter displays the screenshots captured in the saved run. Flutter
-widget tests use the Ahem font by default, which draws text as blocks. Load a
-real font with `FontLoader` and select it in your test app's theme when you need
-readable text in widget-test screenshots.
-
-To reproduce the checkout report locally, run the following from
-`packages/convenient_test/example` (POSIX shell). The example loads a real font
-and deliberately fails after visiting `/checkout`. Export the `.bin` file saved
-in `build/report-demo/ConvenientTestWidgetTest` using the commands above.
-
-```sh
-mkdir -p build/report-demo
-CONVENIENT_TEST_WIDGET_TEST_REPORT_SAVER_DIRECTORY="$PWD/build/report-demo" \
-  flutter test tool/report_export_smoke_test.dart
-```
+Use the [Cucumber HTML Formatter](https://github.com/cucumber/html-formatter)
+to turn `messages.ndjson` into a standalone HTML report. Each test is a scenario,
+with screenshots attached to the corresponding step. For example, `VISIT /checkout`
+includes both `before.png` and `after.png`. Tests without a recorded result or
+failure are marked unknown.
 
 ### Run single test/group
 

@@ -57,16 +57,9 @@ class MiscDartService {
     Log.d(_kTag, 'readReportFromFile start path=$path');
 
     clearAll();
-    final file = sync
-        ? File(path).readAsBytesSync()
-        : await File(path).readAsBytes();
-    final reader = CodedBufferReader(
-      file,
-      sizeLimit: 1073741824,
-    ); // allow for up to 1 Gigabyte
-
-    final reportCollection = ReportCollection.create();
-    reportCollection.mergeFromCodedBufferReader(reader);
+    final file = File(path);
+    final bytes = sync ? file.readAsBytesSync() : await file.readAsBytes();
+    final reportCollection = decodeSavedReport(bytes);
 
     Log.d(_kTag, 'readReportFromFile read reportCollection');
     await GetIt.I.get<ReportHandlerService>().handle(
@@ -77,4 +70,11 @@ class MiscDartService {
 
     Log.d(_kTag, 'readReportFromFile end');
   }
+}
+
+/// Decodes the concatenated [ReportCollection] messages in a saved run.
+ReportCollection decodeSavedReport(List<int> bytes) {
+  // Reports with screenshots can exceed Protobuf's default size limit.
+  final reader = CodedBufferReader(bytes, sizeLimit: 1 << 30);
+  return ReportCollection.create()..mergeFromCodedBufferReader(reader);
 }
