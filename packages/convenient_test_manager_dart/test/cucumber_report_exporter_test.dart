@@ -103,6 +103,67 @@ void main() {
     expect(messages.last.testRunFinished!.success, isTrue);
   });
 
+  test('exports only the final attempt, including its own screenshots', () {
+    final messages = _export([
+      _state('Checkout', 'running', 'success'),
+      _log(1, 'VISIT', message: '/sign-in'),
+      _snapshot(1, 'before', [1]),
+      _log(2, 'ASSERT', error: 'Not signed in'),
+      _state('Checkout', 'complete', 'failure'),
+      ReportItem(
+        runnerError: RunnerError(testName: 'Checkout', error: 'Not signed in'),
+      ),
+      _state('Checkout', 'running', 'success'),
+      _log(3, 'VISIT', message: '/checkout'),
+      _snapshot(3, 'after', [2]),
+      _state('Checkout', 'complete', 'success'),
+    ]);
+    expect(
+      messages.map((e) => e.pickle).nonNulls.single.steps.single.text,
+      'VISIT /checkout',
+    );
+    expect(
+      messages.map((e) => e.attachment).nonNulls.single.fileName,
+      'after.png',
+    );
+    expect(
+      messages.map((e) => e.testStepFinished?.testStepResult.status).nonNulls,
+      [cm.TestStepResultStatus.passed],
+    );
+    expect(messages.last.testRunFinished!.success, isTrue);
+  });
+
+  test('does not carry a failed attempt into an unfinished retry', () {
+    final messages = _export([
+      _state('Checkout', 'running', 'success'),
+      _log(1, 'ASSERT', error: 'Not signed in'),
+      _complete('Checkout', 'failure'),
+      _state('Checkout', 'running', 'success'),
+    ]);
+    expect(
+      messages.map((e) => e.testStepFinished?.testStepResult.status).nonNulls,
+      [cm.TestStepResultStatus.unknown],
+    );
+  });
+
+  test('uses the latest start marker in older widget reports', () {
+    final messages = _export([
+      _log(1, 'START', type: LogSubEntryType.TEST_START),
+      _log(2, 'ASSERT', error: 'Not signed in'),
+      _log(3, 'START', type: LogSubEntryType.TEST_START),
+      _log(4, 'VISIT', message: '/checkout'),
+      _log(3, 'START', type: LogSubEntryType.TEST_START),
+    ]);
+    expect(
+      messages.map((e) => e.pickle).nonNulls.single.steps.single.text,
+      'VISIT /checkout',
+    );
+    expect(
+      messages.map((e) => e.testStepFinished?.testStepResult.status).nonNulls,
+      [cm.TestStepResultStatus.unknown],
+    );
+  });
+
   test('preserves runner errors and does not infer success from logs', () {
     final messages = _export([
       _log(1, 'VISIT', message: '/checkout'),
@@ -129,22 +190,32 @@ List<cm.Envelope> _export(List<ReportItem> items) => exportCucumberReport(
   reportName: 'report.bin',
 ).toList();
 
-ReportItem _log(int id, String title, {String? message, String? error}) =>
-    ReportItem(
-      logEntry: LogEntry(
-        id: Int64(id),
-        testName: 'Checkout',
-        subEntries: [LogSubEntry(title: title, message: message, error: error)],
-      ),
-    );
+ReportItem _log(
+  int id,
+  String title, {
+  String? message,
+  String? error,
+  LogSubEntryType? type,
+}) => ReportItem(
+  logEntry: LogEntry(
+    id: Int64(id),
+    testName: 'Checkout',
+    subEntries: [
+      LogSubEntry(title: title, message: message, error: error, type: type),
+    ],
+  ),
+);
 
 ReportItem _snapshot(int id, String name, List<int> image) => ReportItem(
   snapshot: Snapshot(logEntryId: Int64(id), name: name, image: image),
 );
 
-ReportItem _complete(String name, String result) => ReportItem(
+ReportItem _complete(String name, String result) =>
+    _state(name, 'complete', result);
+
+ReportItem _state(String name, String status, String result) => ReportItem(
   runnerStateChange: RunnerStateChange(
     testName: name,
-    state: TestEntryState(status: 'complete', result: result),
+    state: TestEntryState(status: status, result: result),
   ),
 );

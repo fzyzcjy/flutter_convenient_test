@@ -236,7 +236,8 @@ to turn `messages.ndjson` into a standalone HTML report. Each test is a scenario
 with screenshots attached to the corresponding step. For example, `VISIT /checkout`
 includes both `before.png` and `after.png`. Tests without a recorded result or
 failure are marked unknown, including tests in older widget reports that did
-not capture runner outcomes.
+not capture runner outcomes. For retried tests, only the final attempt is
+exported.
 
 ### Run single test/group
 

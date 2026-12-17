@@ -116,13 +116,24 @@ List<_RecordedTest> _collectTests(ReportCollection report) {
         testNames.addAll(item.suiteInfoProto.tests.map((test) => test.name));
       case ReportItem_SubType.logEntry:
         final log = item.logEntry;
-        testFor(log.testName).addLog(log);
+        var test = testFor(log.testName);
+        // Older widget reports have no runner states. A new start log is
+        // their only record of a retry.
+        if (test.state == null && test.startsAnotherAttempt(log)) {
+          test = tests[log.testName] = _RecordedTest(log.testName);
+        }
+        test.addLog(log);
       case ReportItem_SubType.snapshot:
         final image = item.snapshot;
         snapshots.putIfAbsent(image.logEntryId.toInt(), () => []).add(image);
       case ReportItem_SubType.runnerStateChange:
         final change = item.runnerStateChange;
-        testFor(change.testName).state = change.state;
+        var test = testFor(change.testName);
+        if (test.state?.status == 'complete' &&
+            change.state.status == 'running') {
+          test = tests[change.testName] = _RecordedTest(change.testName);
+        }
+        test.state = change.state;
       case ReportItem_SubType.runnerError:
         final error = item.runnerError;
         final test = testFor(error.testName);
@@ -157,6 +168,12 @@ class _RecordedTest {
   TestEntryState? state;
   int? start;
   int? end;
+  bool _hasStart = false;
+
+  bool startsAnotherAttempt(LogEntry log) =>
+      _hasStart &&
+      !logs.containsKey(log.id.toInt()) &&
+      log.subEntries.any((entry) => entry.type == LogSubEntryType.TEST_START);
 
   void addLog(LogEntry log) {
     if (log.subEntries.isEmpty) return;
@@ -164,6 +181,7 @@ class _RecordedTest {
     for (final entry in log.subEntries) {
       // Log updates reuse the ID. The manager displays the latest sub-entry.
       step.entry = entry;
+      if (entry.type == LogSubEntryType.TEST_START) _hasStart = true;
       if (entry.type == LogSubEntryType.ASSERT_FAIL || entry.error.isNotEmpty) {
         step.errors.add('${entry.error}\n${entry.stackTrace}'.trim());
       }
@@ -175,8 +193,7 @@ class _RecordedTest {
     }
   }
 
-  // The final runner result takes precedence over errors from earlier retries.
-  // Widget tests can have just log entries, with no runner state at all.
+  // Older widget reports can have just log entries, with no runner state.
   cm.TestStepResultStatus _testStatus() {
     switch ((state?.status, state?.result)) {
       case ('complete', 'success'):
