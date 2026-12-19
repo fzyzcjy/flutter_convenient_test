@@ -38,7 +38,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: ${{ matrix.channel_version.channel }}
-          # flutter-version: ${{ matrix.channel_version.version }}
+          flutter-version-file: .fvmrc
 
       - name: Install dependencies
         run: flutter pub get
@@ -64,7 +64,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-         channel: stable
+          flutter-version-file: .fvmrc
 
       - name: Enable Macos
         run: flutter config --enable-macos-desktop
@@ -116,7 +116,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version-file: .fvmrc
 
       - name: Enable Linux
         run: |
@@ -158,7 +158,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version-file: .fvmrc
 
       - name: Install dependencies
         run: flutter pub get
@@ -189,7 +189,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version-file: .fvmrc
 
       - name: Enable windows build
         run: flutter config --enable-windows-desktop
