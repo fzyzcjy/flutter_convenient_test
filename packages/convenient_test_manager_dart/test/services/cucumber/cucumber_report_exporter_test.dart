@@ -8,7 +8,7 @@ import 'package:cucumber_messages/cucumber_messages.dart' as cm;
 import 'package:fixnum/fixnum.dart';
 import 'package:test/test.dart';
 
-import '../bin/convenient_test_manager_dart.dart' as cli;
+import '../../../bin/convenient_test_manager_dart.dart' as cli;
 
 void main() {
   test('exports the final attempts from the saved manager fixture', () async {
