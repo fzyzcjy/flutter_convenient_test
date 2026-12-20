@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:convenient_test_common_dart/convenient_test_common_dart.dart';
 import 'package:convenient_test_manager_dart/misc/setup.dart';
-import 'package:convenient_test_manager_dart/services/cucumber_report_exporter.dart';
+import 'package:convenient_test_manager_dart/services/cucumber/cucumber_report_exporter.dart';
 import 'package:convenient_test_manager_dart/services/misc_dart_service.dart';
 import 'package:convenient_test_manager_dart/services/status_periodic_logger.dart';
 import 'package:convenient_test_manager_dart/services/vm_service_wrapper_service.dart';

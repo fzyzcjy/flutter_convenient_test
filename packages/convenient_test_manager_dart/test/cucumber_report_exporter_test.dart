@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:convenient_test_common_dart/convenient_test_common_dart.dart';
 import 'package:convenient_test_manager_dart/misc/saved_report.dart';
-import 'package:convenient_test_manager_dart/services/cucumber_report_exporter.dart';
+import 'package:convenient_test_manager_dart/services/cucumber/cucumber_report_exporter.dart';
 import 'package:cucumber_messages/cucumber_messages.dart' as cm;
 import 'package:fixnum/fixnum.dart';
 import 'package:test/test.dart';
