@@ -114,7 +114,7 @@ Future<void> _expectWithRetry(
       ); // #8484
       return;
     } on TestFailure catch (e, s) {
-      Future<void> _logFailure(String message, {String? extraError}) async {
+      Future<void> _logFailure(String message, {String extraError = ''}) async {
         logUpdate(
           'ASSERT',
           message,

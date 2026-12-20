@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:convenient_test_common_dart/convenient_test_common_dart.dart';
 import 'package:convenient_test_manager_dart/misc/setup.dart';
+import 'package:convenient_test_manager_dart/services/cucumber/cucumber_report_exporter.dart';
 import 'package:convenient_test_manager_dart/services/misc_dart_service.dart';
 import 'package:convenient_test_manager_dart/services/status_periodic_logger.dart';
 import 'package:convenient_test_manager_dart/services/vm_service_wrapper_service.dart';
@@ -11,6 +12,7 @@ import 'package:convenient_test_manager_dart/stores/suite_info_store.dart';
 import 'package:convenient_test_manager_dart/stores/worker_super_run_store.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mobx/mobx.dart';
+import 'package:protobuf/protobuf.dart';
 
 const _kTag = 'main';
 
@@ -18,6 +20,11 @@ const kExitCodeFinishExecutionButHasFailure = 1;
 const kExitCodeWorkerDisappeared = 2;
 
 Future<void> main(List<String> args) async {
+  if (args case ['export-cucumber', ...final paths]) {
+    await _exportCucumber(paths);
+    return;
+  }
+
   Log.i(_kTag, 'main start');
 
   await setup(headlessMode: true, args: args);
@@ -48,6 +55,33 @@ Future<void> main(List<String> args) async {
 
   Log.i(_kTag, 'step exit');
   exit(_calcExitCode());
+}
+
+Future<void> _exportCucumber(List<String> args) async {
+  const usage =
+      'Usage: convenient_test_manager_dart export-cucumber '
+      '<report.bin> <messages.ndjson>';
+  if (args case ['--help' || '-h']) {
+    stdout.writeln(usage);
+    return;
+  }
+  if (args.length != 2) {
+    stderr.writeln(usage);
+    exitCode = 64;
+    return;
+  }
+
+  try {
+    await exportCucumberReportFile(File(args[0]), File(args[1]));
+    return;
+  } on InvalidProtocolBufferException {
+    stderr.writeln('Invalid Convenient Test Protobuf report: ${args[0]}');
+  } on FileSystemException catch (error) {
+    stderr.writeln('Could not export Cucumber Messages: $error');
+  } on FormatException catch (error) {
+    stderr.writeln('Could not export Cucumber Messages: ${error.message}');
+  }
+  exitCode = 1;
 }
 
 Future<void> _awaitWorkerAvailable() async {

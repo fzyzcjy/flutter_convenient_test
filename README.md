@@ -218,6 +218,33 @@ Use `--report-save-path /some/path` (or `--dart-define "CONVENIENT_MANAGER_REPOR
 The reports are exported using [protobuf](https://protobuf.dev/).
 See the schema at [`convenient_test.proto`](packages/convenient_test_common_dart/proto/convenient_test.proto).
 
+#### Export a saved run as Cucumber Messages
+
+Export [Cucumber Messages](https://github.com/cucumber/messages) offline.
+Each scenario shows the final attempt, with before and after screenshots on the
+same step. Without a runner result, the outcome is `UNKNOWN` unless a failure
+was logged. An `UNKNOWN` scenario prevents the run from being marked successful.
+
+```sh
+convenient_test_manager_dart export-cucumber report.bin messages.ndjson
+```
+
+From source, prefix the command with `dart run` in `packages/convenient_test_manager_dart`.
+
+To generate a standalone `report.html` with the
+[Cucumber HTML Formatter](https://github.com/cucumber/html-formatter) and Node.js:
+
+```sh
+npm install @cucumber/message-streams @cucumber/html-formatter
+node --input-type=module -e "
+import { createReadStream, createWriteStream } from 'node:fs'
+import { pipeline } from 'node:stream/promises'
+import { NdjsonToMessageStream } from '@cucumber/message-streams'
+import { CucumberHtmlStream } from '@cucumber/html-formatter'
+await pipeline(createReadStream('messages.ndjson'), new NdjsonToMessageStream(),
+  new CucumberHtmlStream(), createWriteStream('report.html'))"
+```
+
 ### Run single test/group
 
 Tap "Run" icon button after each test or group to re-run *only* that test/group, without running anything else. All within seconds - no need to recompile like what the original test package did.
